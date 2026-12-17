@@ -17,7 +17,7 @@ from .workspace import WorkspacePolicy
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_ACPX_ARGV = ["npx", "-y", "acpx@0.21.1"]
+DEFAULT_ACPX_ARGV = ["npx", "-y", "acpx@0.27.0"]
 DEFAULT_HARNESSES: dict[str, dict[str, str]] = {
     "claude": {
         "command": "npx -y @agentclientprotocol/claude-agent-acp@0.99.1",

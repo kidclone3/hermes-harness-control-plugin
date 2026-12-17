@@ -6,7 +6,7 @@ Hermes remains the orchestrator. ACPX owns ACP framing, adapter launch, named se
 
 ## Status
 
-Version **0.1.1** targets Hermes Agent **1.0.6** native directory plugins and ACPX **0.21.1** (npm `latest` when checked on 2026-10-30).
+Version **0.1.1** targets Hermes Agent **1.0.6** native directory plugins and ACPX **0.27.0** (npm `latest` when checked on 2026-12-17).
 
 The plugin is native source only: it ships no wheel, build backend or `hermes_agent.plugins` entry point, so Hermes `pm` never makes it a uv workspace member and never installs a duplicate entry-point distribution beside the directory registration. `pyproject.toml` holds development tooling metadata only.
 
@@ -90,7 +90,7 @@ With no `allowed_roots` configured, all workspace operations fail closed.
 The default runtime is pinned:
 
 ```text
-npx -y acpx@0.21.1
+npx -y acpx@0.27.0
 ```
 
 ## Install
@@ -135,7 +135,7 @@ hermes config set --force \
   '{"claude":{"command":"npx -y @agentclientprotocol/claude-agent-acp@0.99.1","model":"claude-opus-5-5","permission_mode":"approve_reads"},"codex":{"agent":"codex","permission_mode":"approve_reads"},"pi":{"agent":"pi","permission_mode":"approve_reads"},"omp":{"command":"omp acp","permission_mode":"approve_reads"}}'
 ```
 
-Existing installations with an explicit `harnesses` mapping **do not inherit new defaults**. Migrate the `claude` entry to the pinned command and model while preserving your existing permission modes and other harness entries. Also update an explicit `acpx_argv` override to `acpx@0.21.1`. A running Hermes process must restart before it loads the changed plugin code; configuration alone is not proof of the active process version.
+Existing installations with an explicit `harnesses` mapping **do not inherit new defaults**. Migrate the `claude` entry to the pinned command and model while preserving your existing permission modes and other harness entries. Also update an explicit `acpx_argv` override to `acpx@0.27.0`. A running Hermes process must restart before it loads the changed plugin code; configuration alone is not proof of the active process version.
 
 Supported permission modes:
 

@@ -17,7 +17,7 @@ provides_tools:
 config_schema:
   acpx_argv:
     type: list
-    default: [npx, -y, "acpx@0.21.1"]
+    default: [npx, -y, "acpx@0.27.0"]
     description: Executable argv prefix used to launch the pinned ACPX runtime without a shell
   allowed_roots:
     type: list
