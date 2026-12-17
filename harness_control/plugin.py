@@ -308,8 +308,14 @@ def _configured_permission_mode(
 def _request_harness_approval(
     *, harness: str, cwd: Path, session: str
 ) -> dict[str, Any]:
-    from tools.approval import request_tool_approval
-
+    try:
+        request_tool_approval = importlib.import_module("approval.gate").request_tool_approval
+    except Exception as exc:
+        logger.warning(
+            "harness approval gate unavailable category=%s",
+            type(exc).__name__,
+        )
+        return {"approved": False, "message": "approval gate unavailable"}
     cwd_hash = hashlib.sha256(str(cwd).encode("utf-8")).hexdigest()[:16]
     return request_tool_approval(
         "harness_prompt",

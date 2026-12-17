@@ -22,18 +22,21 @@ def main() -> None:
         home = Path(raw_home)
         os.environ["HERMES_HOME"] = str(home)
         plugin_dir = home / "plugins" / "harness-control"
-        shutil.copytree(
-            PLUGIN_ROOT,
-            plugin_dir,
-            ignore=shutil.ignore_patterns(
-                ".git",
-                ".venv",
-                ".pytest_cache",
-                "__pycache__",
-                "dist",
-                "tests",
-                "spikes",
-            ),
+        second_copy = home / "second-copy" / "harness-control"
+        for target in (plugin_dir, second_copy):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            # Only the native plugin's own files: never worktrees, caches or tooling dirs.
+            shutil.copytree(PLUGIN_ROOT / "harness_control", target / "harness_control")
+            for name in ("__init__.py", "plugin.yaml", "pyproject.toml"):
+                shutil.copy2(PLUGIN_ROOT / name, target / name)
+
+        import hermes_yaml as yaml
+        from pm.plugin_declarations import read_python_declaration
+        from pm.workspace import select_workspace_members
+
+        assert read_python_declaration(plugin_dir).installs_packages is False
+        assert (
+            select_workspace_members([plugin_dir, second_copy], project_root=HERMES_SOURCE) == []
         )
         fake_acpx = home / "fake_acpx.py"
         fake_acpx.write_text(
@@ -73,14 +76,11 @@ elif "sessions" in args:
                 },
             }
         }
-        import yaml
-
         (home / "config.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
 
         from hermes_cli import plugins as plugins_mod
         from tools.registry import registry
 
-        plugins_mod._plugin_manager = plugins_mod.PluginManager()
         plugins_mod.discover_plugins()
         manager = plugins_mod.get_plugin_manager()
         scope = manager.scope_key
@@ -145,20 +145,18 @@ elif "sessions" in args:
         assert events["event_count"] == 2
         assert events["events"][0]["method"] == "session/update"
         manager.unload()
+        plugins_mod.discover_plugins(force=True)
 
-        plugins_mod._plugin_manager = plugins_mod.PluginManager()
-        plugins_mod.discover_plugins()
-        reloaded_manager = plugins_mod.get_plugin_manager()
         recovered = json.loads(
             registry.dispatch(
                 "harness_events",
                 {"run_id": events["run_id"], "cursor": 0, "limit": 10},
-                scope=reloaded_manager.scope_key,
+                scope=manager.scope_key,
             )
         )
         assert recovered["state"] == "completed"
         assert recovered["event_count"] == 2
-        reloaded_manager.unload()
+        manager.unload()
 
         print("REAL_HERMES_HARNESS_CONTROL_OK")
         print(f"registered_tools={len(registered)}")

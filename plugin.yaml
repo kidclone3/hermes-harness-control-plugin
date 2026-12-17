@@ -1,5 +1,5 @@
 name: harness-control
-version: 0.1.0
+version: 0.1.1
 manifest_version: 2
 api_version: 1
 description: Production Hermes tools for controlling ACP coding harnesses through ACPX

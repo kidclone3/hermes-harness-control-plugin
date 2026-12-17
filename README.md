@@ -6,7 +6,9 @@ Hermes remains the orchestrator. ACPX owns ACP framing, adapter launch, named se
 
 ## Status
 
-Version **0.1.0** targets stock Hermes native plugins and ACPX **0.21.1** (npm `latest` when checked on 2026-10-30).
+Version **0.1.1** targets Hermes Agent **1.0.6** native directory plugins and ACPX **0.21.1** (npm `latest` when checked on 2026-10-30).
+
+The plugin is native source only: it ships no wheel, build backend or `hermes_agent.plugins` entry point, so Hermes `pm` never makes it a uv workspace member and never installs a duplicate entry-point distribution beside the directory registration. `pyproject.toml` holds development tooling metadata only.
 
 The plugin has no separately administered daemon. It launches ACPX directly with `subprocess.Popen(..., shell=False)`.
 
@@ -95,13 +97,13 @@ npx -y acpx@0.21.1
 
 ### Published Git repository
 
-Once the repository has a remote:
+The repository is `kidclone3/hermes-harness-control-plugin`:
 
 ```bash
-hermes plugins install <owner>/hermes-harness-control-plugin --enable
+hermes plugins install kidclone3/hermes-harness-control-plugin --enable
 ```
 
-The wheel intentionally relies on the `hermes_agent.plugins` entry point; `plugin.yaml` is used by directory/Git installations and is included in the source distribution, not the wheel.
+Installation is by directory only (`plugin.yaml`); there is no pip/wheel distribution.
 
 ### Local checkout
 
@@ -139,7 +141,7 @@ Supported permission modes:
 
 - `deny_all`
 - `approve_reads`
-- `approve_all` — routes the turn through Hermes's native approval policy before launch
+- `approve_all` — routes the turn through Hermes's native approval gate before launch; a missing gate denies the turn
 
 To use a globally installed ACPX binary instead of the pinned `npx` command:
 
@@ -173,22 +175,24 @@ Continue from `next_cursor` until `state` is terminal and `has_more` is false.
 
 Each event gets a monotonically increasing absolute cursor. Per-run retention defaults to 2,000 events and 4 MiB; at most 32 runs are retained. Expired cursors return an explicit error with the oldest available cursor.
 
-Completed events survive Hermes restart. A run left `running` when a new plugin instance starts is marked `interrupted`; the plugin does not pretend the old collector process is still attached. The underlying named ACPX session may still be resumable through ACPX.
+Completed events survive Hermes restart. Each run records the process that created it. A run left `running` is marked `interrupted` only when its owning process is gone or unknown (records written before the owner was tracked), so a second Hermes instance opening the same profile store leaves a live instance's runs alone; the plugin does not pretend a dead collector process is still attached. The underlying named ACPX session may still be resumable through ACPX. Liveness is checked with a zero-signal POSIX probe; on Windows, or when the probe cannot decide, a `running` run is preserved instead of interrupted.
 
 ## Development and verification
 
 ```bash
-UV_CACHE_DIR="$HOME/.cache/uv" uv run --with pytest python -m pytest -q
-UV_CACHE_DIR="$HOME/.cache/uv" uvx ruff check .
-UV_CACHE_DIR="$HOME/.cache/uv" uvx mypy harness_control --ignore-missing-imports
-hermes plugins doctor . --ci
-HERMES_SOURCE=/home/delus/.hermes/hermes-agent \
-  /home/delus/.hermes/hermes-agent/.venv/bin/python \
+uv run --no-project --with pytest python -m pytest -q
+uvx ruff check .
+uvx mypy harness_control
+HERMES_DISABLE_LAZY_INSTALLS=1 HERMES_SOURCE="$HOME/.hermes/hermes-agent" \
+  "$HOME/.hermes/hermes-agent/scripts/run-in-hermes-env" python \
   scripts/verify_real_hermes_dispatch.py
-UV_CACHE_DIR="$HOME/.cache/uv" uv build
 ```
 
-The integration harness uses a temporary `HERMES_HOME`, normal plugin discovery, the real scoped Hermes tool registry, a real Git worktree path, and a deterministic ACPX boundary fake. It dispatches while an event loop is already running and verifies durable event recovery after plugin reload.
+The verification script uses a temporary `HERMES_HOME`, two copies of only the plugin's own files, public plugin discovery, the real scoped Hermes tool registry and a deterministic ACPX boundary fake. It asserts through the real Hermes `pm` declaration and workspace selection that neither copy becomes a uv workspace member, dispatches while an event loop is already running, then unloads, rediscovers with `force=True` and verifies durable event recovery after that reload.
+
+Unrestricted turns use Hermes 1.0.6's canonical `approval.gate` (`request_tool_approval`). If that gate is unavailable, the turn is refused. `tools.approval` still exists on 1.0.6 as a legacy compatibility shim; the plugin does not route through it.
+
+When moving to 0.1.1, drain old plugin instances first: runs recorded by earlier versions have no owner pid and are marked `interrupted` when a 0.1.1 instance opens the store. Restart every client sharing a profile so all load the new code. Stale editable install metadata for the old entry-point distribution may persist until Hermes `pm` resyncs the environment.
 
 See [docs/prior-art.md](docs/prior-art.md) for the existing-plugin search and design comparison.
 
@@ -198,7 +202,7 @@ See [docs/prior-art.md](docs/prior-art.md) for the existing-plugin search and de
 - Live Codex was exercised by the spike. Claude Code, Pi, and OMP adapter lifecycle was exercised, but their full edit/command/cancel/resume matrix still requires live conformance runs.
 - POSIX/WSL process-group cleanup is covered. Native Windows process-tree cleanup is not yet live-verified.
 - Events remain raw ACPX JSON. Stable cross-harness event normalization is deferred.
-- This repository has no public remote yet, so immutable Git-install verification must wait until it is published.
+- Git-install verification against `kidclone3/hermes-harness-control-plugin` has not been run.
 
 ## License
 

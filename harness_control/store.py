@@ -33,6 +33,26 @@ class RunStore:
         self._initialize()
         self._recover_interrupted()
 
+    @staticmethod
+    def _owner_is_dead(owner_pid: Any) -> bool:
+        """Whether the process that created a ``running`` row is known to be gone.
+
+        Only a legacy (NULL) or malformed owner, or on POSIX a positive pid that
+        ``os.kill(pid, 0)`` reports missing, counts as dead. Nothing is signalled
+        on Windows and any liveness uncertainty keeps the row ``running``.
+        """
+        if not isinstance(owner_pid, int) or owner_pid <= 0:
+            return True
+        if os.name == "nt":
+            return False
+        try:
+            os.kill(owner_pid, 0)
+        except ProcessLookupError:
+            return True
+        except (OSError, OverflowError):
+            return False
+        return False
+
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=10)
         connection.row_factory = sqlite3.Row
@@ -58,7 +78,8 @@ class RunStore:
                     stderr TEXT NOT NULL DEFAULT '',
                     error TEXT,
                     created_at REAL NOT NULL,
-                    updated_at REAL NOT NULL
+                    updated_at REAL NOT NULL,
+                    owner_pid INTEGER
                 );
                 CREATE TABLE IF NOT EXISTS events (
                     run_id TEXT NOT NULL REFERENCES runs(run_id) ON DELETE CASCADE,
@@ -71,21 +92,34 @@ class RunStore:
                     ON runs(updated_at);
                 """
             )
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(runs)")}
+            if "owner_pid" not in columns:
+                connection.execute("ALTER TABLE runs ADD COLUMN owner_pid INTEGER")
         if os.name != "nt":
             os.chmod(self.path, 0o600)
 
     def _recover_interrupted(self) -> None:
         now = time.time()
         with self._connect() as connection:
-            connection.execute(
+            connection.execute("BEGIN IMMEDIATE")
+            orphans = [
+                row["run_id"]
+                for row in connection.execute(
+                    "SELECT run_id, owner_pid FROM runs WHERE state = 'running'"
+                )
+                if self._owner_is_dead(row["owner_pid"])
+            ]
+            connection.executemany(
                 """
                 UPDATE runs
                    SET state = 'interrupted',
                        error = 'Hermes stopped before this harness run completed',
                        updated_at = ?
-                 WHERE state = 'running'
+                 WHERE run_id = ?
                 """,
-                (now,),
+                [(now, run_id) for run_id in orphans],
             )
 
     def create(self, metadata: Mapping[str, Any]) -> None:
@@ -98,8 +132,8 @@ class RunStore:
                 """
                 INSERT INTO runs (
                     run_id, harness, session, cwd, state, returncode,
-                    stderr, error, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    stderr, error, created_at, updated_at, owner_pid
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     run_id,
@@ -112,6 +146,7 @@ class RunStore:
                     metadata.get("error"),
                     now,
                     now,
+                    os.getpid(),
                 ),
             )
 

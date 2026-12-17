@@ -221,6 +221,46 @@ def test_approve_all_profile_requires_human_approval_before_launch(
     asyncio.run(exercise())
 
 
+def test_approve_all_profile_fails_closed_when_approval_gate_is_unavailable(
+    tmp_path: Path,
+) -> None:
+    async def exercise() -> None:
+        repo = tmp_path / "repo"
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        ctx = FakeContext(
+            {
+                "allowed_roots": [str(tmp_path)],
+                "harnesses": {
+                    "codex": {"agent": "codex", "permission_mode": "approve_all"}
+                },
+            }
+        )
+        with (
+            patch("harness_control.plugin.importlib") as gate,
+            patch(
+                "harness_control.plugin.HarnessController.prompt",
+                new_callable=AsyncMock,
+            ) as prompt,
+        ):
+            gate.import_module.side_effect = ImportError("missing")
+            register(ctx)
+            raw = await ctx.tools["harness_prompt"]["handler"](
+                {
+                    "harness": "codex",
+                    "cwd": str(repo),
+                    "session": "prod",
+                    "prompt": "edit the code",
+                },
+                task_id="test",
+            )
+
+        assert json.loads(raw) == {"success": False, "error": "approval gate unavailable"}
+        gate.import_module.assert_called_once_with("approval.gate")
+        prompt.assert_not_awaited()
+
+    asyncio.run(exercise())
+
+
 def test_approved_profile_launches_with_operator_permission_mode(tmp_path: Path) -> None:
     async def exercise() -> None:
         repo = tmp_path / "repo"

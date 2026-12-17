@@ -1,10 +1,10 @@
-[build-system]
-requires = ["hatchling>=1.27,<2"]
-build-backend = "hatchling.build"
+# Native source-only Hermes plugin: metadata for development tooling only. No build
+# backend, no entry points, no packages, so Hermes pm never makes it a uv workspace
+# member and never installs a duplicate entry-point distribution.
 
 [project]
 name = "hermes-harness-control-plugin"
-version = "0.1.0"
+version = "0.1.1"
 description = "Hermes-native ACP coding-harness control tools backed by ACPX"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,24 +12,6 @@ license = "MIT"
 authors = [{ name = "Duy Bui" }]
 keywords = ["hermes-agent", "acp", "acpx", "coding-agents", "orchestration"]
 dependencies = []
-
-[project.entry-points."hermes_agent.plugins"]
-harness-control = "harness_control.plugin:register"
-
-[tool.hatch.build.targets.wheel]
-packages = ["harness_control"]
-
-[tool.hatch.build.targets.sdist]
-include = [
-  "/harness_control",
-  "/scripts",
-  "/tests",
-  "/docs",
-  "/__init__.py",
-  "/plugin.yaml",
-  "/README.md",
-  "/LICENSE",
-]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
